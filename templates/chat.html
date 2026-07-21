@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tutor Académico - PersonalRAG</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="chat-body">
+    <div class="app-container">
+        <!-- Sidebar de Usuario y Rol -->
+        <aside class="sidebar">
+            <div class="user-profile">
+                <div class="avatar">{{ user.username[0].upper() }}</div>
+                <div>
+                    <h3>{{ user.username }}</h3>
+                    <span class="badge-role">{{ user.role | capitalize }}</span>
+                </div>
+            </div>
+            <hr>
+            <h4>Permisos del Rol</h4>
+            <ul class="perm-list">
+                {% for res, level in permissions.items() %}
+                    <li><strong>{{ res | capitalize }}:</strong> {{ level }}</li>
+                {% endfor %}
+            </ul>
+            <a href="/logout" class="btn-logout">Cerrar Sesión</a>
+        </aside>
+
+        <main class="chat-area">
+            <header class="chat-header">
+                <h2>Asistente Académico RAG</h2>
+            </header>
+
+            <div class="chat-history" id="chatHistory">
+                <div class="message system-msg">
+                    👋 Hola <strong>{{ user.username }}</strong>. ¿En qué puedo ayudarte hoy según tu perfil de <em>{{ user.role }}</em>?
+                </div>
+            </div>
+
+            <div id="loadingIndicator" class="loading-spinner hidden">
+                <div class="spinner"></div>
+                <span>Procesando consulta en RAG...</span>
+            </div>
+
+            <div id="errorMessage" class="alert-error hidden"></div>
+
+            <form id="queryForm" class="chat-input-form">
+                <input type="text" id="promptInput" placeholder="Escribe tu pregunta académica aquí..." required autocomplete="off">
+                <button type="submit" class="btn-send">Enviar</button>
+            </form>
+        </main>
+    </div>
+
+    <script>
+        const form = document.getElementById('queryForm');
+        const input = document.getElementById('promptInput');
+        const history = document.getElementById('chatHistory');
+        const loader = document.getElementById('loadingIndicator');
+        const errorBanner = document.getElementById('errorMessage');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const prompt = input.value.trim();
+            if (!prompt) return;
+
+            appendMessage(prompt, 'user-msg');
+            input.value = '';
+            errorBanner.classList.add('hidden');
+
+            loader.classList.remove('hidden');
+            history.scrollTop = history.scrollHeight;
+
+            try {
+                const formData = new FormData();
+                formData.append('prompt', prompt);
+
+                const response = await fetch('/query', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    showError(data.error);
+                } else {
+                    let content = data.answer;
+                    
+                    if (data.sources && data.sources.length > 0) {
+                        content += `<br><br><small><strong>📌 Fuentes (Vista Admin):</strong> ${data.sources.join(', ')}</small>`;
+                    }
+                    
+                    appendMessage(content, 'bot-msg');
+                }
+            } catch (err) {
+                showError("Error de conexión con el servidor RAG.");
+            } finally {
+                loader.classList.add('hidden');
+                history.scrollTop = history.scrollHeight;
+            }
+        });
+
+        function appendMessage(text, className) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${className}`;
+            msgDiv.innerHTML = text;
+            history.appendChild(msgDiv);
+            history.scrollTop = history.scrollHeight;
+        }
+
+        function showError(msg) {
+            errorBanner.textContent = msg;
+            errorBanner.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
